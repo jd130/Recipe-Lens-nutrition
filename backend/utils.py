@@ -54,31 +54,115 @@ def scale_step_text(text, servings):
     pattern = r"(\d+\.?\d*)\s*(g|kg|ml|tbsp|tsp|cup|pieces|piece)"
     return re.sub(pattern, replace_number, text, flags=re.IGNORECASE)
 
-def find_matching_recipes(user_ingredients):
+def calculate_nutrition_score(calories, protein, carbs, fat):
     """
-    Finds top 3 recipes that match the user's spoken ingredients.
+    Calculate nutrition score (0-100) based on nutritional values.
+    
+    Scoring formula:
+    - Base: 50 points
+    - Protein: +1 point per 5g (max 20 points) - protein is healthy
+    - Low calories: +20 points if <150cal, +10 if <250cal, 0 if >=250cal
+    - Low fat: +15 points if <10g, +10 if <15g, +5 if <20g, 0 if >=20g
+    - Fiber indicator (carbs): -5 points if very high carbs (>40g) - refined carbs
+    
+    This rewards: high protein, low calories, low fat, moderate carbs
+    """
+    score = 50  # Base score
+    
+    # Protein bonus (max +20)
+    score += min(20, (protein // 5) * 1)
+    
+    # Calorie bonus (lower is better for this app's healthy focus)
+    if calories < 150:
+        score += 20
+    elif calories < 250:
+        score += 10
+    # >= 250 cal = 0 bonus
+    
+    # Fat bonus (lower fat = higher score)
+    if fat < 10:
+        score += 15
+    elif fat < 15:
+        score += 10
+    elif fat < 20:
+        score += 5
+    # fat >= 20 = 0 bonus
+    
+    # Carbs penalty (very high carbs not ideal)
+    if carbs > 40:
+        score -= 5
+    
+    # Clamp to 0-100 range
+    return max(0, min(100, score))
+
+
+def normalize_ingredient(name):
+    """
+    Normalize a spoken ingredient name so it matches DB entries.
+    Strips plurals, extra whitespace, and common variations.
+    """
+    name = name.lower().strip()
+    # Strip trailing 's' / 'es' to handle plurals (e.g. potatoes -> potato)
+    if name.endswith('ies'):          # e.g. "cherries" -> "cherry"
+        name = name[:-3] + 'y'
+    elif name.endswith('oes'):        # e.g. "potatoes" -> "potato", "tomatoes" -> "tomato"
+        name = name[:-2]
+    elif name.endswith('es'):
+        name = name[:-2]
+    elif name.endswith('s') and not name.endswith('ss'):
+        name = name[:-1]
+    return name
+
+
+def get_top_recipes(user_ingredients):
+    """
+    Recommend top 3 recipes based on:
+      1) ingredient match count (>= 2 required)
+      2) nutrition score (higher is better)
+    Returns list of dicts with index, name, match_count, nutrition_score.
     """
     if not user_ingredients:
         return []
 
     conn = get_db_connection()
-    user_ingredients = [i.lower() for i in user_ingredients]
-    placeholders = ', '.join(['?'] * len(user_ingredients))
-    
+
+    like_clauses = []
+    params = []
+    for ing in user_ingredients:
+        normalized = normalize_ingredient(ing)
+        like_clauses.append('LOWER(i.item) LIKE ?')
+        params.append(f'%{normalized}%')
+
+    where = ' OR '.join(like_clauses)
+
     query = f'''
-        SELECT r.id, r.name
+        SELECT r.id, r.name, r.nutrition_score, r.calories, r.protein, r.carbs, r.fat,
+               COUNT(i.item) AS match_count
         FROM recipes r
         JOIN ingredients i ON r.id = i.recipe_id
-        WHERE LOWER(i.item) IN ({placeholders})
+        WHERE {where}
         GROUP BY r.id
-        ORDER BY COUNT(i.item) DESC
+        HAVING match_count >= 2
+        ORDER BY match_count DESC, r.nutrition_score DESC
         LIMIT 3
     '''
-    
-    results = conn.execute(query, user_ingredients).fetchall()
+
+    results = conn.execute(query, params).fetchall()
     conn.close()
 
-    return [{"index": row['id'], "name": row['name']} for row in results]
+    return [
+        {
+            "index": row['id'],
+            "name": row['name'],
+            "match_count": row['match_count'],
+            "nutrition_score": row['nutrition_score'],
+            "calories": row['calories'],
+            "protein": row['protein'],
+            "carbs": row['carbs'],
+            "fat": row['fat']
+        }
+        for row in results
+    ]
 
 def get_recipe(recipe_id, servings):
     """

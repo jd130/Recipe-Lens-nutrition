@@ -980,7 +980,7 @@ def annotate_image(image_path: str, detections: List[Dict]) -> str:
 # ══════════════════════════════════════════════════════════════════
 class FoodDetector:
     def __init__(self):
-        print("\n🔄 Loading detection models (first run downloads weights)...")
+        print("\nLoading detection models (first run downloads weights)...")
         self.yolo      = YOLOv8Detector()
         self.effnet    = EfficientNetV2Classifier()
         self.mobilenet = MobileNetV3Classifier()

@@ -17,7 +17,7 @@ import base64
 from detector import FoodDetector
 
 # Voice Chef — utility functions
-from utils import find_matching_recipes, get_recipe, get_step
+from utils import get_top_recipes, get_recipe, get_step
 
 # ─────────────────────────────────────────────
 # App setup
@@ -100,10 +100,10 @@ def login():
 
 @app.route("/suggest-recipes", methods=["POST"])
 def suggest_recipes():
-    """Match spoken ingredients to recipes in the DB."""
+    """Match spoken ingredients to recipes in the DB, ranked by match count & nutrition."""
     data = request.json
     ingredients = data.get("ingredients", [])
-    return jsonify(find_matching_recipes(ingredients))
+    return jsonify(get_top_recipes(ingredients))
 
 
 @app.route("/start-cooking", methods=["POST"])

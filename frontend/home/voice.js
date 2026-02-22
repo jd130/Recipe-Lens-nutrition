@@ -12,6 +12,61 @@ let recipeIndex = 0;
 let currentStepIdx = 0;
 let allSteps = [];
 let detectedIngredients = [];
+let currentLang = 'en';
+
+// Translation dictionaries for cooking terms
+const translations = {
+    en: {},
+    hi: {
+        'How many servings': 'कितनी पोरियों चाहिए',
+        'I found': 'मिला',
+        'recipes': 'रेसिपी',
+        'Say first': 'पहला बोलो',
+        'Say second': 'दूसरा बोलो',
+        'Say third': 'तीसरा बोलो',
+        'No recipes found': 'कोई रेसिपी नहीं मिली',
+        'For': 'के लिए',
+        'servings': 'पोरियों',
+        'you need': 'चाहिए',
+        'Shall we start': 'शुरू करते हैं',
+        'Listening': 'सुन रहा हूं',
+        'Heard': 'सुना',
+        'Repeating': 'फिर से बोल रहा हूं',
+        'Next': 'अगला',
+        'Previous': 'पिछला',
+        'Stop': 'रोको',
+        'Cooking Mode': 'बनाने का मोड',
+        'say "START" to begin': 'Shuru ke liye "START" bolo',
+        'Ingredients for': 'Samaan',
+        'say "STOP" to exit': 'Bahar ke liye "STOP" bolo'
+    },
+    mr: {
+        'How many servings': 'किती वाट्या हव्यात',
+        'I found': 'सापडले',
+        'recipes': 'पदार्थ',
+        'Say first': 'पहिले बोला',
+        'Say second': 'दुसरे बोला',
+        'Say third': 'तिसरे बोला',
+        'No recipes found': 'कोणतेही पदार्थ सापडले नाही',
+        'For': 'साठी',
+        'servings': 'वाट्या',
+        'you need': 'लागतील',
+        'Shall we start': 'सुरू करूया',
+        'Listening': 'ऐकतोय',
+        'Heard': 'ऐकले',
+        'Repeating': 'पुन्हा सांगतो',
+        'Next': 'पुढे',
+        'Previous': 'मागे',
+        'Stop': 'थांबा',
+        'Cooking Mode': 'शिजवण्याचा मोड',
+        'say "START" to begin': 'सुरू करण्यासाठी "START" बोला',
+        'Ingredients for': 'सामग्री',
+        'say "STOP" to exit': 'बाहेर जाण्यासाठी "STOP" बोला'
+    }
+};
+
+// Language codes for TTS
+const langCodes = { 'en': 'en-US', 'hi': 'hi-IN', 'mr': 'mr-IN' };
 
 const voiceText = document.getElementById("voice-text");
 const recipeList = document.getElementById("recipes"); 
@@ -193,6 +248,16 @@ function renderRecipes(recipes) {
     recipeList.innerHTML = recipes.map((r, i) => `
         <div class="recipe-card" style="border: 2px solid #fff; margin: 10px; padding: 15px; border-radius: 12px; background: rgba(255,255,255,0.1); display: inline-block; width: 80%;">
             <p style="color: white; font-size: 1.2rem;"><strong>Option ${i+1}:</strong> ${r.name}</p>
+            <p style="color: #79d7ed; font-size: 0.95rem; margin-top: 6px;">
+                <span style="background: rgba(121,215,237,0.2); padding: 2px 8px; border-radius: 8px; margin-right: 8px;">Score: ${r.nutrition_score}/100</span>
+                <span style="background: rgba(255,255,255,0.15); padding: 2px 8px; border-radius: 8px;">Matches: ${r.match_count}</span>
+            </p>
+            <p style="color: #ccc; font-size: 0.85rem; margin-top: 8px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;">
+                <span style="background: rgba(255,165,0,0.2); padding: 2px 8px; border-radius: 8px;">🔥 ${r.calories} kcal</span>
+                <span style="background: rgba(0,200,83,0.2); padding: 2px 8px; border-radius: 8px;">💪 ${r.protein}g protein</span>
+                <span style="background: rgba(255,235,59,0.2); padding: 2px 8px; border-radius: 8px;">🌾 ${r.carbs}g carbs</span>
+                <span style="background: rgba(244,67,54,0.2); padding: 2px 8px; border-radius: 8px;">🧈 ${r.fat}g fat</span>
+            </p>
         </div>
     `).join("");
 }

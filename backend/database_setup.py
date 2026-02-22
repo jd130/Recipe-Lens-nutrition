@@ -21,18 +21,23 @@ def setup_database():
         )
     ''')
     
-    # Recipes table
+    # Drop and recreate recipes/ingredients tables to ensure schema is up-to-date
+    cursor.execute('DROP TABLE IF EXISTS ingredients')
+    cursor.execute('DROP TABLE IF EXISTS recipes')
     cursor.execute('''
-        CREATE TABLE IF NOT EXISTS recipes (
+        CREATE TABLE recipes (
             id INTEGER PRIMARY KEY AUTOINCREMENT, 
             name TEXT NOT NULL, 
-            steps TEXT NOT NULL
+            steps TEXT NOT NULL,
+            nutrition_score INTEGER DEFAULT 50,
+            calories INTEGER DEFAULT 0,
+            protein INTEGER DEFAULT 0,
+            carbs INTEGER DEFAULT 0,
+            fat INTEGER DEFAULT 0
         )
     ''')
-    
-    # Ingredients table
     cursor.execute('''
-        CREATE TABLE IF NOT EXISTS ingredients (
+        CREATE TABLE ingredients (
             id INTEGER PRIMARY KEY AUTOINCREMENT, 
             recipe_id INTEGER, 
             item TEXT NOT NULL, 
@@ -40,10 +45,6 @@ def setup_database():
             FOREIGN KEY (recipe_id) REFERENCES recipes (id)
         )
     ''')
-
-    # 2. Clear existing data (Only for recipes/ingredients, keep users)
-    cursor.execute('DELETE FROM recipes')
-    cursor.execute('DELETE FROM ingredients')
 
     # 3. Load and Insert JSON Data
     if os.path.exists(json_path):
@@ -58,26 +59,40 @@ def setup_database():
 
             for r in recipes:
                 # Insert Recipe (Steps stored as a JSON string)
+                nutrition_score = r.get('nutrition_score', 50)
+                nutrition = r.get('nutrition', {})
+                calories = nutrition.get('calories', 0)
+                protein = nutrition.get('protein', 0)
+                carbs = nutrition.get('carbs', 0)
+                fat = nutrition.get('fat', 0)
                 cursor.execute(
-                    'INSERT INTO recipes (name, steps) VALUES (?, ?)',
-                    (r['name'], json.dumps(r['steps']))
+                    'INSERT INTO recipes (name, steps, nutrition_score, calories, protein, carbs, fat) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    (r['name'], json.dumps(r['steps']), nutrition_score, calories, protein, carbs, fat)
                 )
                 recipe_id = cursor.lastrowid
 
                 # Insert Ingredients
-                for ing in r['ingredients']:
-                    # Support both simple string lists and complex objects
-                    if isinstance(ing, dict):
-                        item = ing.get('item', '').lower()
-                        qty = ing.get('quantity', 'as needed')
-                    else:
-                        item = str(ing).lower()
-                        qty = 'as needed'
-                    
-                    cursor.execute(
-                        'INSERT INTO ingredients (recipe_id, item, quantity) VALUES (?, ?, ?)',
-                        (recipe_id, item, qty)
-                    )
+                ingredients = r['ingredients']
+                if isinstance(ingredients, dict):
+                    # Dict format: {"potato": "300g", "tomato": "200g"}
+                    for item_name, qty in ingredients.items():
+                        cursor.execute(
+                            'INSERT INTO ingredients (recipe_id, item, quantity) VALUES (?, ?, ?)',
+                            (recipe_id, item_name.lower(), str(qty))
+                        )
+                elif isinstance(ingredients, list):
+                    # List format: [{"item": "potato", "quantity": "300g"}, ...] or ["potato", ...]
+                    for ing in ingredients:
+                        if isinstance(ing, dict):
+                            item = ing.get('item', '').lower()
+                            qty = ing.get('quantity', 'as needed')
+                        else:
+                            item = str(ing).lower()
+                            qty = 'as needed'
+                        cursor.execute(
+                            'INSERT INTO ingredients (recipe_id, item, quantity) VALUES (?, ?, ?)',
+                            (recipe_id, item, qty)
+                        )
         
         print(f"Successfully imported {len(recipes)} recipes!")
     else:
